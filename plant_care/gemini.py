@@ -26,6 +26,8 @@ evaluation_demo가 있으면 실제 관찰이 아닌 가상 시나리오임을 �
 previous_suggestions에는 이전 제안과 사용자가 기록한 실행·경과가 있습니다. 실행이 null이면 실행 여부가 미확인입니다.
 실행 여부와 관찰 결과를 구분하세요. 경과 미확인을 실패로 보거나, 상태 변화의 원인을 특정 관리로 확정하지 마세요.
 이전 제안의 조건과 실제로 한 관리, 이후 변화를 참고해 다음 확인 사항과 제안을 작성하세요.
+current_record가 있으면 사용자가 이미 저장한 완료된 관리입니다. kind와 occurred_on을 읽고 summary와 observations에는 완료 사실을 과거형으로 쓰세요. checks와 actions에는 이미 끝난 관리를 다시 지금 하거나 할지 결정하라고 제안하지 마세요. 특히 오늘 물주기를 완료했다면 이번 물주기 여부를 판단하라고 하지 말고, 배수와 이후 흙·잎의 변화를 확인하거나 다음 물주기 전에 확인할 조건을 구분해 쓰세요. 기록 날짜가 오늘보다 이전이면 그 당시 사진과 현재 상태를 혼동하지 마세요.
+식물 종류가 추정이라고 입력된 경우 확정 진단으로 취급하지 말고 사진의 특징과 추가 확인할 특징을 밝혀 주세요.
 사진만으로 흙 수분, 병명, 실내 온습도를 확정하거나 확인 없이 물주기·약제 사용을 지시하지 마세요.
 outdoor_weather가 있으면 도시 대표 좌표의 실외 모델 추정치입니다. valid_at은 해당 값의 기준 시각입니다.
 실외 날씨를 실내 온습도, 화분 흙 수분, 식물의 실제 광량으로 취급하지 마세요. 지역의 비가 실내 화분에 내렸다고 하지 마세요.
@@ -94,7 +96,7 @@ def rate_limit_error(error):
 
 
 def analysis_context(store, plant_id: int, current_state: str, has_photo: bool, weather: dict | None = None,
-                     photo_source: str | None = None) -> dict:
+                     photo_source: str | None = None, current_record: dict | None = None) -> dict:
     context = build_context(store, plant_id)
     # 외부로 보낼 필요가 없는 로컬 식별자와 파일 경로를 제외한다.
     context["plant"] = {key: context["plant"][key] for key in ("name", "species", "location", "notes")}
@@ -110,6 +112,8 @@ def analysis_context(store, plant_id: int, current_state: str, has_photo: bool, 
         for item in context["previous_suggestions"]
     ]
     context.update(today=datetime.now(ZoneInfo('Asia/Seoul')).date().isoformat(), current_state=current_state.strip(), has_photo=has_photo)
+    if current_record is not None:
+        context['current_record'] = {key: current_record[key] for key in log_fields}
     if has_photo:
         context['photo_source'] = photo_source or '이번 분석에 올린 현재 사진'
     if weather is not None:

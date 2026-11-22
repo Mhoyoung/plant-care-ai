@@ -217,6 +217,23 @@ def plant_detail(plant):
         open_care(plant["id"], *target)
     st.button("← 내 정원", key="back_to_garden", type="tertiary", on_click=ui.navigate, args=(-1,))
     ui.detail_hero(store, plant)
+    with st.expander('식물 종류 수정'):
+        st.caption('확실하지 않다면 “피라칸다속 추정”처럼 적어 주세요. 다음 AI 관찰부터 이 정보를 참고하며, 기존 분석은 바뀌지 않아요.')
+        with st.form(f"edit_species_{plant['id']}"):
+            species = st.text_input('식물 종류', value=plant['species'], max_chars=100,
+                                    key=f"edit_species_value_{plant['id']}")
+            save_species = st.form_submit_button('종류 저장')
+        if save_species:
+            try:
+                store.update_plant_species(plant['id'], species)
+            except (ValueError, CloudError) as error:
+                st.error(str(error))
+            except (OSError, sqlite3.Error):
+                st.error('식물 종류를 저장하지 못했어요. 새로고침해 상태를 확인해 주세요.')
+            else:
+                st.session_state['_notice'] = '식물 종류를 저장했어요. 다음 AI 관찰부터 참고해요.'
+                refresh_team_records()
+                st.rerun()
     with st.container(key="detail_actions"):
         actions = st.columns(2, gap="small")
         actions[0].button("오늘 상태 남기기", key="detail_record", width="stretch", type="primary", on_click=ui.start_record, args=(plant['id'],))

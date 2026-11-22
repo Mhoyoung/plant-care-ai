@@ -9,7 +9,7 @@ from urllib.error import HTTPError, URLError
 
 from PIL import Image
 
-from plant_care.gemini import AnalysisError, MODEL, analyze, analysis_context
+from plant_care.gemini import AnalysisError, MODEL, SYSTEM, analyze, analysis_context
 from plant_care.storage import PlantStore
 
 RESULT = {"summary": "기록을 참고한 제안", "identity": "사진만으로 종류를 확정할 수 없습니다.",
@@ -25,6 +25,21 @@ def response_bytes(result=RESULT, status="completed"):
 
 
 class GeminiTests(unittest.TestCase):
+    def test_completed_watering_is_distinct_from_next_action(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = PlantStore(folder)
+            plant = store.add_plant('집 식물', species='피라칸다속 추정')
+            log_id = store.add_log(plant, 'watering', date.today(), notes='오늘 물을 줬어요')
+            log = store.list_logs(plant)[0]
+            context = analysis_context(store, plant, '물주기 기록', False, current_record=log)
+            self.assertEqual(context['current_record'], {
+                'kind': 'watering', 'occurred_on': log['occurred_on'],
+                'notes': '오늘 물을 줬어요', 'outcome': 'unrecorded',
+            })
+            self.assertEqual(context['plant']['species'], '피라칸다속 추정')
+            self.assertNotIn('id', context['current_record'])
+            self.assertIn('이미 저장한 완료된 관리', SYSTEM)
+            self.assertIn('다음 물주기 전에', SYSTEM)
     def test_429_codes_are_distinguished_without_exposing_raw_message_or_retrying(self):
         for code, text in (("rate_limit_exceeded", "분당·초당"), ("quota_exceeded", "일일"), ("too_many_requests", "집중")):
             payload = json.dumps({"error": {"code": code, "message": "private key and project information"}}).encode()

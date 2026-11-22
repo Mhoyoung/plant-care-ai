@@ -370,6 +370,21 @@ class AppTests(unittest.TestCase):
             self.assertEqual(len(app.error), 1)
             self.assertEqual(PlantStore(folder).list_plants(), [])
 
+    def test_species_can_be_marked_tentative_without_changing_history(self):
+        from plant_care.time_utils import today_in_seoul
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"PLANT_CARE_DATA_DIR": folder, "STORAGE_BACKEND": "local"}):
+            store = PlantStore(folder)
+            plant = store.add_plant('집 식물 1')
+            log_id = store.add_log(plant, 'observation', today_in_seoul(), notes='녹색 잎')
+            app = AppTest.from_file(str(APP_PATH)).run(timeout=15)
+            app.button(key=f'open_plant_{plant}').click().run()
+            app.text_input(key=f'edit_species_value_{plant}').set_value('피라칸다속 추정')
+            click_button(app, '종류 저장')
+            self.assertEqual(len(app.exception), 0)
+            self.assertEqual(PlantStore(folder).get_plant(plant)['species'], '피라칸다속 추정')
+            self.assertEqual(PlantStore(folder).list_logs(plant)[0]['id'], log_id)
+            self.assertEqual(PlantStore(folder).list_analyses(plant), [])
+
     def test_registration_validation_keeps_optional_fields_and_success_resets_them(self):
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"PLANT_CARE_DATA_DIR": folder, "STORAGE_BACKEND": "local"}), \
                 patch("plant_care.ai_ui.analyze") as ai, patch("plant_care.ai_ui.fetch_weather") as weather:

@@ -50,7 +50,8 @@ def analyze_saved_log(store, plant_id: int, log_id: int) -> bool:
     state = f"{CARE_TYPES[log['kind']]} 기록: {log['notes'] or '추가 메모 없음'}"
     if log['outcome'] != 'unrecorded':
         state += f" · 관찰한 변화: {OUTCOMES[log['outcome']]}"
-    context = analysis_context(store, plant_id, state, image is not None, photo_source=photo_source)
+    context = analysis_context(store, plant_id, state, image is not None, photo_source=photo_source,
+                               current_record=log)
     result, usage = analyze(api_key(), context, image)
     store.add_analysis(plant_id, MODEL, context, result, usage, image, source_log_id=log_id)
     return True

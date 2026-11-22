@@ -44,6 +44,8 @@ class AutomaticObservationTests(unittest.TestCase):
             self.assertEqual(len(context['recent_care_logs']), 2)
             self.assertEqual(context['recent_care_logs'][0]['notes'], '첫날 잎은 초록색이에요')
             self.assertEqual(context['recent_care_logs'][1]['notes'], '둘째 날 잎 끝이 갈색이에요')
+            self.assertEqual(context['current_record']['notes'], '둘째 날 잎 끝이 갈색이에요')
+            self.assertEqual(context['current_record']['kind'], 'watering')
             self.assertEqual(len(store.list_analyses(plant)), 2)
 
     def test_uses_saved_profile_photo_for_identity_then_prefers_new_photo(self):

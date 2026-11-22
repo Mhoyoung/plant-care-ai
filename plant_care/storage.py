@@ -194,6 +194,13 @@ class PlantStore:
             raise ValueError("등록된 식물을 찾을 수 없어요.")
         return dict(row)
 
+    def update_plant_species(self, plant_id: int, species: str) -> None:
+        species = _text(species, "종류", 100)
+        with self._connection() as connection:
+            cursor = connection.execute('UPDATE plants SET species = ? WHERE id = ?', (species, plant_id))
+            if cursor.rowcount != 1:
+                raise ValueError('등록된 식물을 찾을 수 없어요.')
+
     def set_auto_ai(self, plant_id: int, enabled: bool) -> None:
         if type(enabled) is not bool:
             raise ValueError('자동 AI 관찰 설정을 확인해 주세요.')
