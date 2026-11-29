@@ -173,7 +173,8 @@ def auto_ai_setting(store, plant):
                 f'<div class="care-auto-ai-title">{"새 기록을 저장하면 AI가 자동으로 살펴봐요" if enabled else "새 기록마다 AI 관찰을 이어갈까요?"}</div>')
         st.caption('켜두면 기록을 저장할 때마다 최근 관리 기록과 이전 제안·경과를 함께 살펴보고 결과를 이 식물에 저장해요. '
                    '새 사진이 없으면 대표 사진이나 지난 사진은 종류를 알아보는 참고로만 사용해요.')
-        st.caption('식물 정보·기록·사진 한 장을 Google Gemini로 보냅니다. 날씨는 자동으로 보내지 않아요. '
+        st.caption('식물 정보·기록과 새 사진이 있으면 같은 식물의 이전 사진 최대 3장(총 최대 4장)을 Google Gemini로 보냅니다. '
+                   '사진이 없으면 대표 사진 또는 지난 사진 한 장만 참고합니다. 날씨는 자동으로 보내지 않아요. '
                    'API 사용량이 발생하며 결제 설정에 따라 과금될 수 있어요.')
         available = bool(api_key())
         if not available and not enabled:

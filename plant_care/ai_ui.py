@@ -47,12 +47,26 @@ def analyze_saved_log(store, plant_id: int, log_id: int) -> bool:
             photo_source = f"지난 관리 기록 사진 · 기록 날짜 {previous['occurred_on']} · 현재 모습이 아님"
     image = store.read_photo(photo_path) if photo_path else None
     from .constants import CARE_TYPES, OUTCOMES
+    previous_photos = []
+    if log['photo_path']:
+        candidates = [item for item in logs if item['id'] != log_id and item['id'] < log_id
+                      and item['occurred_on'] <= log['occurred_on'] and item['photo_path']]
+        for previous in reversed(candidates[:3]):
+            label = (f"기록 날짜 {previous['occurred_on']} · {CARE_TYPES[previous['kind']]} · "
+                     f"당시 메모: {(previous['notes'] or '없음')[:160]} · 과거 상태")
+            previous_photos.append((label, store.read_photo(previous['photo_path'])))
     state = f"{CARE_TYPES[log['kind']]} 기록: {log['notes'] or '추가 메모 없음'}"
     if log['outcome'] != 'unrecorded':
         state += f" · 관찰한 변화: {OUTCOMES[log['outcome']]}"
     context = analysis_context(store, plant_id, state, image is not None, photo_source=photo_source,
                                current_record=log)
-    result, usage = analyze(api_key(), context, image)
+    if previous_photos:
+        context['photo_comparison'] = {
+            'previous_records': [label for label, _ in previous_photos],
+            'current_record': photo_source,
+            'record_dates_are_not_verified_capture_dates': True,
+        }
+    result, usage = analyze(api_key(), context, image, previous_photos=previous_photos)
     store.add_analysis(plant_id, MODEL, context, result, usage, image, source_log_id=log_id)
     return True
 
@@ -69,7 +83,7 @@ def render_analysis(store, plant, on_refresh=None):
                 '<li><span>1</span>기록 남기기</li><li><span>2</span>AI 관찰</li>'
                 '<li><span>3</span>다음 변화 확인</li></ol></section>')
         if automatic:
-            st.success('자동 관찰이 켜져 있어요. 새 관리 기록을 저장하면 AI가 살펴보고 결과를 여기에 남겨요.')
+            st.success('자동 관찰이 켜져 있어요. 새 사진 기록을 저장하면 이전 사진 최대 3장과 함께 AI가 살펴봐요. 사진 없는 기록도 분석해요.')
         else:
             st.info('이 식물의 자동 관찰은 꺼져 있어요. 관리 기록 화면에서 켜면 다음 기록부터 자동으로 분석해요.')
             from .ui import open_tab

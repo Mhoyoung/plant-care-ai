@@ -119,7 +119,7 @@ def register_plant():
             auto_ai_available = bool(api_key())
             auto_ai_enabled = st.checkbox('새 관리 기록마다 Google Gemini 자동 관찰', value=False,
                                           key='plant_auto_ai', disabled=not auto_ai_available)
-            st.caption('켜두면 이 식물의 정보·최근 기록·이전 제안과 사진 한 장이 기록 저장 때마다 Google Gemini로 전송돼요. '
+            st.caption('켜두면 이 식물의 정보·최근 기록·이전 제안과 새 사진이 있을 때 이전 사진 최대 3장(총 최대 4장)이 기록 저장 때마다 Google Gemini로 전송돼요. '
                        'AI 사용량이 발생하며 결제 설정에 따라 과금될 수 있어요. 나중에 식물의 관리 기록 화면에서 바꿀 수 있어요.')
             if not auto_ai_available:
                 st.caption('AI 분석 연결이 준비되면 자동 관찰을 선택할 수 있어요.')
