@@ -66,6 +66,12 @@ def render_insight(result, context, prefix, *, store=None, suggestions=None):
     """두 비교 조건과 실제 분석에서 같은 표시 규칙을 사용한다. 외부 호출 없음."""
     with st.container(key=f"insight_{prefix}"):
         partner_note(result["summary"], context, result['checks'][0] if result['checks'] else None)
+        if comparison := context.get('photo_comparison'):
+            st.html('<div class="insight-section">이전 사진과 비교한 변화</div>')
+            st.write(result['summary'])
+            st.caption(f"이전 사진 {len(comparison['previous_records'])}장과 이번 사진 1장을 함께 보냈어요. 기록 날짜는 실제 촬영일과 다를 수 있어요.")
+            for observation in result['observations']:
+                st.html(f'<div class="insight-original">{escape(observation)}</div>')
         if identity := result.get('identity'):
             st.html('<div class="insight-identity"><span>이 식물은 어떤 종류일까요?</span>'
                     f'<p>{escape(identity)}</p></div>')

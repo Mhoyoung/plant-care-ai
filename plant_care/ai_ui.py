@@ -194,6 +194,11 @@ def _saved_analysis(store, analysis, index, suggestions, logs_by_id):
             with st.expander('분석 당시 참고한 지역 날씨'):
                 show_weather(weather)
         with st.expander("분석 당시 기록·사진 보기"):
+            if comparison := analysis['input'].get('photo_comparison'):
+                st.caption('함께 보낸 과거 사진 · 오래된 기록부터')
+                for number, label in enumerate(comparison['previous_records'], 1):
+                    st.write(f'{number}. {label}')
+                st.caption('이번 사진: ' + comparison['current_record'])
             st.write(f"분석 당시 질문: {analysis['input']['current_state']}")
             previous = analysis["input"].get("previous_suggestions", [])
             st.caption(f"분석 당시 참고한 이전 제안 {len(previous)}건 · 실행과 경과를 구분해 반영")
