@@ -19,6 +19,29 @@ APP_PATH = Path(__file__).resolve().parents[1] / 'app.py'
 
 
 class AutomaticObservationTests(unittest.TestCase):
+    def test_new_photo_sends_three_prior_photos_in_date_order_without_other_plant(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                patch('plant_care.ai_ui.api_key', return_value='test-key'), \
+                patch('plant_care.ai_ui.analyze', return_value=(RESULT, {})) as ai:
+            store = PlantStore(folder)
+            plant = store.add_plant('시험 꽃')
+            other = store.add_plant('다른 꽃')
+            store.set_auto_ai(plant, True)
+            store.add_log(other, 'observation', '2026-11-12', photo=test_photo_bytes())
+            for day in (10, 11, 12, 13):
+                store.add_log(plant, 'observation', f'2026-11-{day}',
+                              notes=f'자료 Day {day}', photo=test_photo_bytes())
+            latest = store.add_log(plant, 'observation', '2026-11-14', photo=test_photo_bytes())
+            self.assertTrue(analyze_saved_log(store, plant, latest))
+            history = ai.call_args.kwargs['previous_photos']
+            self.assertEqual(len(history), 3)
+            self.assertEqual([label.split(' · ')[0] for label, _ in history],
+                             ['기록 날짜 2026-11-11', '기록 날짜 2026-11-12', '기록 날짜 2026-11-13'])
+            self.assertIn('당시 메모: 자료 Day 12', history[1][0])
+            self.assertEqual(ai.call_args.args[1]['photo_comparison']['current_record'],
+                             '이번 관리 기록 사진 · 기록 날짜 2026-11-14')
+            self.assertEqual(ai.call_args.args[1]['photo_comparison']['record_dates_are_not_verified_capture_dates'], True)
+
     def test_registration_opt_in_analyzes_each_later_record_with_history(self):
         with tempfile.TemporaryDirectory() as folder, \
                 patch.dict(os.environ, {'PLANT_CARE_DATA_DIR': folder, 'STORAGE_BACKEND': 'local'}), \

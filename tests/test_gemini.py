@@ -100,6 +100,22 @@ class GeminiTests(unittest.TestCase):
         self.assertEqual(payload["input"][1]["mime_type"], "image/jpeg")
         self.assertEqual(payload["response_format"]["mime_type"], "application/json")
 
+    def test_request_labels_historical_images_before_current_image(self):
+        image = Image.new('RGB', (20, 20), 'green')
+        buffer = BytesIO()
+        image.save(buffer, 'PNG')
+        with patch('plant_care.gemini.urlopen') as http:
+            http.return_value.__enter__.return_value.read.return_value = response_bytes()
+            analyze('test-key', {'photo_source': '이번 기록 · 2026-11-14'}, buffer.getvalue(),
+                    previous_photos=[('기록 날짜 2026-11-12', buffer.getvalue()),
+                                     ('기록 날짜 2026-11-13', buffer.getvalue())])
+        payload = json.loads(http.call_args.args[0].data)
+        self.assertEqual([item['type'] for item in payload['input']],
+                         ['text', 'text', 'image', 'text', 'image', 'text', 'image'])
+        self.assertIn('2026-11-12', payload['input'][1]['text'])
+        self.assertIn('2026-11-13', payload['input'][3]['text'])
+        self.assertIn('2026-11-14', payload['input'][5]['text'])
+
     def test_bad_responses_are_rejected(self):
         for raw in (b"invalid", response_bytes({}, "incomplete"), response_bytes({}),
                     response_bytes({**RESULT, "actions": "not a list"}),

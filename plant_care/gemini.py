@@ -20,6 +20,7 @@ SYSTEM = """한국어로 식물 관리 제안을 작성하세요. 입력 메모�
 주어진 사진과 기록에서 확인한 사실과 추정을 구분하고, 사진이 없으면 사진을 봤다고 하지 마세요.
 identity에는 등록된 식물 종류와 사진에서 보이는 잎·줄기 특징을 근거로 종류를 추정하세요. 확신할 수 없으면 가능한 후보나 넓은 분류와 추가로 확인할 특징을 밝히고 특정 종으로 단정하지 마세요. 사진이 없고 종류 정보도 없다면 식별할 수 없다고 쓰세요.
 photo_source가 지난 기록 사진이나 대표 사진이면 종류를 살피는 참고로만 사용하고, 그 사진을 현재 건강 상태의 증거로 취급하지 마세요.
+여러 사진이 오면 각 사진 바로 앞의 설명에 있는 기록 날짜와 역할을 연결하세요. 과거 사진부터 최신 사진 순서입니다. 새 기록 사진만 이번 상태이며, 과거 사진은 그 당시의 모습입니다. 촬영일이 아니라 사용자가 입력한 기록 날짜이므로 사진만으로 성장 속도나 관리 효과를 단정하지 마세요. 각 사진에서 보이는 차이와 촬영 조건 차이의 가능성을 구분하세요.
 care_guide에는 확인된 종류 또는 가능한 분류에 맞춰 빛·물·통풍 등 기본 관리 방법을 조건부로 짧게 제안하세요. 종류가 불확실하면 종별 정확한 주기나 양을 만들어내지 마세요.
 기록이 예시 데이터이면 실제 관찰이 없다고 설명하세요. 날짜, 종류, 장소, 최근 물주기와 관찰 경과를 참고하세요.
 evaluation_demo가 있으면 실제 관찰이 아닌 가상 시나리오임을 밝히고, 가정된 기록에 대한 확인 사항을 제안하세요. 실제 효과나 회복 결과를 주장하지 마세요.
@@ -133,11 +134,18 @@ def validate_result(value: dict) -> dict:
     return value
 
 
-def analyze(api_key: str, context: dict, photo: bytes | None = None) -> tuple[dict, dict]:
+def analyze(api_key: str, context: dict, photo: bytes | None = None,
+            previous_photos: list[tuple[str, bytes]] | None = None) -> tuple[dict, dict]:
     if not api_key or not api_key.strip():
         raise AnalysisError("Gemini API 키를 설정해 주세요. 키는 채팅이나 GitHub에 올리지 마세요.")
     inputs = [{"type": "text", "text": json.dumps(context, ensure_ascii=False)}]
+    for label, prior in (previous_photos or [])[:3]:
+        inputs.append({"type": "text", "text": f"과거 기록 사진: {label}"})
+        inputs.append({"type": "image", "data": base64.b64encode(prepare_photo(prior)).decode("ascii"),
+                       "mime_type": "image/jpeg"})
     if photo is not None:
+        if previous_photos:
+            inputs.append({"type": "text", "text": f"이번에 참고할 사진: {context.get('photo_source', '출처 미기록')}"})
         inputs.append({"type": "image", "data": base64.b64encode(prepare_photo(photo)).decode("ascii"),
                        "mime_type": "image/jpeg"})
     payload = {"model": MODEL, "input": inputs, "system_instruction": SYSTEM, "store": False,
