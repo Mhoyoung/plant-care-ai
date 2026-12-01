@@ -223,19 +223,24 @@ def _saved_analysis(store, analysis, index, suggestions, logs_by_id, plant_id, o
         if weather := analysis['input'].get('outdoor_weather'):
             with st.expander('분석 당시 참고한 지역 날씨'):
                 show_weather(weather)
-        with st.expander("분석 당시 기록·사진 보기"):
+        with st.expander("AI가 참고한 사진·기록"):
+            st.caption('이 결과를 만들 때 보낸 자료예요. AI의 관찰이 사진과 기록에 맞는지 확인할 수 있어요.')
             if comparison := analysis['input'].get('photo_comparison'):
-                st.caption('함께 보낸 과거 사진 · 오래된 기록부터')
+                st.markdown('**과거 사진 순서**')
                 for number, label in enumerate(comparison['previous_records'], 1):
                     st.write(f'{number}. {label}')
-                st.caption('이번 사진: ' + comparison['current_record'])
-            st.write(f"분석 당시 질문: {analysis['input']['current_state']}")
-            previous = analysis["input"].get("previous_suggestions", [])
-            st.caption(f"분석 당시 참고한 이전 제안 {len(previous)}건 · 실행과 경과를 구분해 반영")
-            if previous:
-                st.json(previous)
+                st.caption('과거 사진의 원본은 해당 관리 기록에서 볼 수 있어요.')
             if analysis["photo_path"]:
-                st.caption('참고 사진: ' + analysis['input'].get('photo_source', '사진 출처 미기록'))
+                st.caption('이번에 보낸 사진 · ' + analysis['input'].get('photo_source', '사진 출처 미기록'))
                 display_photo(store, analysis['photo_path'], width=320)
-            st.caption(f"참고 기록 {len(analysis['input']['recent_care_logs'])}건 · 모델 {analysis['model']} · "
-                       f"응답에 포함된 전체 토큰: {analysis['usage'].get('total_tokens', '정보 없음')}")
+            st.markdown('**당시 남긴 상태·질문**')
+            st.write(analysis['input']['current_state'])
+            previous = analysis["input"].get("previous_suggestions", [])
+            st.caption(f"함께 참고한 관리 기록 {len(analysis['input'].get('recent_care_logs', []))}건"
+                       f" · 이전 AI 제안 {len(previous)}건")
+            with st.popover('분석 세부 정보'):
+                if previous:
+                    st.caption('이전 AI 제안과 기록된 실행·경과')
+                    st.json(previous)
+                st.caption(f"모델 {analysis['model']} · 응답에 포함된 전체 토큰 "
+                           f"{analysis['usage'].get('total_tokens', '정보 없음')}")
