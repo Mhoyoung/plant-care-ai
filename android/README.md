@@ -4,7 +4,7 @@
 
 ## 준비와 첫 빌드
 
-1. [Android Studio](https://developer.android.com/studio)를 설치하고 첫 실행에서 Android SDK와 에뮬레이터를 설정합니다. 현재 개발 PC에는 Studio·SDK·Java가 없어 아직 APK 빌드를 검증하지 못했습니다.
+1. [Android Studio](https://developer.android.com/studio)와 Android SDK·에뮬레이터를 준비합니다. 개발 PC에서 Android Studio 설치·Gradle 동기화·에뮬레이터 실행과 WebView 앱 로그인을 확인했습니다.
 2. Android Studio에서 **Open**으로 이 `android` 폴더를 선택합니다. Gradle JDK는 Android Studio에 포함된 JDK 17 이상을 사용합니다.
 3. SDK Platform 35가 없으면 설치하고 Gradle 동기화를 마칩니다.
 4. Device Manager에서 에뮬레이터를 만들고 `app` 구성을 실행합니다. 또는 `android` 폴더에서 `gradlew.bat assembleDebug`로 빌드한 뒤 `app/build/outputs/apk/debug/app-debug.apk`를 시험 기기에 설치합니다.
@@ -18,4 +18,4 @@
 3. 관리 기록에서 사진 선택·저장·재조회와 집 식물 1의 자동 AI 관찰을 확인합니다. AI 요청은 중복해서 누르지 않습니다.
 4. AI 분석과 케어 일정, Google 캘린더 링크를 확인합니다. 외부 링크는 휴대폰 브라우저나 해당 앱에서 열려야 합니다.
 
-기기에서 확인하지 않은 항목을 완료로 표시하지 않습니다. 현재 단계는 **소스 준비 완료, APK 빌드·설치 미검증**입니다.
+기기에서 확인하지 않은 항목을 완료로 표시하지 않습니다. 현재 단계는 **Android 에뮬레이터에서 실행·로그인 확인, 사진 선택·저장과 Android 실기기 설치는 추가 시험 필요**입니다. 2026년 12월 9일 학교 PC 발표는 [공유 웹 시연 안내](../docs/DEMO_2026-12-09.md)를 따릅니다.
