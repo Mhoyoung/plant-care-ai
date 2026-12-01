@@ -488,5 +488,12 @@ div[class*="st-key-photo_"] [data-testid="stCaption"] { text-align:center; font-
     border-radius:11px;
     font-size:13px;
   }
+  /* Community Cloud's owner-only Manage app control occupies the lower-right 44px. */
+  .stApp.garden-cloud-admin .st-key-main_views > div > [role="tablist"] {
+    padding-bottom:calc(56px + env(safe-area-inset-bottom, 0px));
+  }
+  .stApp.garden-cloud-admin .garden-back-to-top {
+    bottom:calc(130px + env(safe-area-inset-bottom, 0px));
+  }
   .garden-back-to-top { bottom:calc(82px + env(safe-area-inset-bottom, 0px)); }
 }
