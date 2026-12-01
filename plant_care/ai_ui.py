@@ -24,16 +24,17 @@ def api_key() -> str:
         return ""
 
 
-def analyze_saved_log(store, plant_id: int, log_id: int) -> bool:
-    """Analyze one newly saved care record for a plant that opted in."""
+def analyze_saved_log(store, plant_id: int, log_id: int, *, repeat: bool = False) -> bool:
+    """Analyze a saved record, keeping earlier results when explicitly repeated."""
     plant = store.get_plant(plant_id)
-    if not plant['auto_ai_enabled']:
+    if not repeat and not plant['auto_ai_enabled']:
         return False
     logs = store.list_logs(plant_id)
     log = next((item for item in logs if item['id'] == log_id), None)
     if log is None:
         return False
-    if any(item['source_log_id'] == log_id for item in store.list_analyses(plant_id)):
+    analyses = store.list_analyses(plant_id)
+    if not repeat and any(item['source_log_id'] == log_id for item in analyses):
         return False
     photo_path = log['photo_path']
     photo_source = f"이번 관리 기록 사진 · 기록 날짜 {log['occurred_on']}" if photo_path else None
@@ -66,6 +67,12 @@ def analyze_saved_log(store, plant_id: int, log_id: int) -> bool:
             'current_record': photo_source,
             'record_dates_are_not_verified_capture_dates': True,
         }
+    if repeat:
+        baseline = next((item for item in reversed(analyses) if item['source_log_id'] == log_id), None)
+        if baseline is None or baseline['input'].get('photo_comparison') != context.get('photo_comparison'):
+            raise AnalysisError('처음 분석할 때의 사진 구성을 확인할 수 없어 재분석하지 않았어요.')
+        # Keep the original question, records and dates identical for a fair prompt comparison.
+        context = baseline['input']
     result, usage = analyze(api_key(), context, image, previous_photos=previous_photos)
     store.add_analysis(plant_id, MODEL, context, result, usage, image, source_log_id=log_id)
     return True
@@ -92,7 +99,7 @@ def render_analysis(store, plant, on_refresh=None):
         with st.container(key="analysis_draft"), st.expander("추가로 AI에게 질문하기", expanded=False):
             st.caption('관리 기록과 별개로 지금 궁금한 점을 직접 물어볼 수 있어요.')
             _analysis_request(store, plant, on_refresh)
-        _analysis_history(store, plant)
+        _analysis_history(store, plant, on_refresh)
 
 
 def _analysis_request(store, plant, on_refresh):
@@ -166,7 +173,7 @@ def _analysis_request(store, plant, on_refresh):
 
 
 
-def _analysis_history(store, plant):
+def _analysis_history(store, plant, on_refresh):
     analyses = store.list_analyses(plant["id"])
     suggestions = store.list_suggestions(plant["id"])
     logs_by_id = {log['id']: log for log in store.list_logs(plant['id'])}
@@ -178,16 +185,39 @@ def _analysis_history(store, plant):
             st.html('<div class="analysis-empty"><b>아직 저장된 AI 관찰이 없어요</b>'
                     '<p>자동 관찰을 켜고 기록을 남기거나 직접 분석을 요청하면<br>이 식물의 관찰을 여기에서 이어볼 수 있어요.</p></div>')
         for index, analysis in enumerate(analyses):
-            _saved_analysis(store, analysis, index, suggestions, logs_by_id)
+            _saved_analysis(store, analysis, index, suggestions, logs_by_id,
+                            plant['id'], on_refresh)
 
 
-def _saved_analysis(store, analysis, index, suggestions, logs_by_id):
+def _saved_analysis(store, analysis, index, suggestions, logs_by_id, plant_id, on_refresh):
     timestamp = datetime.fromisoformat(analysis["created_at"]).astimezone(ZoneInfo("Asia/Seoul"))
     origin = '자동 관찰' if analysis['source_log_id'] else '직접 요청'
     with st.expander(f"{timestamp:%Y.%m.%d %H:%M} · {origin}", expanded=index == 0):
         result = analysis["result"]
         if source := logs_by_id.get(analysis['source_log_id']):
             st.caption(f"{source['occurred_on']} 관리 기록을 저장한 뒤 남긴 AI 관찰이에요.")
+        if index == 0 and source and source['photo_path'] and analysis['input'].get('photo_comparison'):
+            with st.expander('같은 사진으로 다시 비교하기'):
+                st.caption('처음 분석할 때의 사진·질문·기록 정보를 그대로 다시 Gemini에 보내요. 관리 기록과 기존 AI 결과는 그대로 두고 새 결과를 추가합니다. 요청은 한 번만 실행해요.')
+                consent = st.checkbox('저장된 사진과 식물 기록을 Google Gemini로 다시 보내는 데 동의해요.',
+                                      key=f"repeat_consent_{analysis['id']}")
+                if st.button('같은 사진 재분석', key=f"repeat_analysis_{analysis['id']}",
+                             disabled=not bool(api_key())):
+                    if not consent:
+                        st.error('사진과 기록 전송에 동의해 주세요.')
+                    else:
+                        try:
+                            with st.spinner('같은 사진을 다시 비교하고 있어요…'):
+                                analyze_saved_log(store, plant_id, source['id'], repeat=True)
+                        except (AnalysisError, ValueError) as error:
+                            st.error(str(error))
+                        except (OSError, sqlite3.Error):
+                            st.error('사진을 읽거나 재분석 결과를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.')
+                        else:
+                            if on_refresh:
+                                on_refresh()
+                            st.session_state['_notice'] = '같은 사진의 새 AI 관찰을 저장했어요. 이전 결과와 비교해 보세요.'
+                            st.rerun()
         render_insight(result, analysis['input'], f"analysis_{analysis['id']}", store=store,
                        suggestions=[s for s in suggestions if s['analysis_id'] == analysis['id']])
         if weather := analysis['input'].get('outdoor_weather'):

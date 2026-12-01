@@ -19,6 +19,57 @@ APP_PATH = Path(__file__).resolve().parents[1] / 'app.py'
 
 
 class AutomaticObservationTests(unittest.TestCase):
+    def test_explicit_reanalysis_uses_same_saved_photos_and_preserves_both_results(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                patch('plant_care.ai_ui.api_key', return_value='test-key'), \
+                patch('plant_care.ai_ui.analyze', return_value=(RESULT, {})) as ai:
+            store = PlantStore(folder)
+            plant = store.add_plant('공개 겨자 화분')
+            store.set_auto_ai(plant, True)
+            for day in (1, 10):
+                store.add_log(plant, 'observation', f'2026-11-{day:02d}',
+                              notes=f'자료 Day {day}', photo=test_photo_bytes())
+            latest = store.add_log(plant, 'observation', '2026-11-20',
+                                   notes='자료 Day 20', photo=test_photo_bytes())
+            self.assertTrue(analyze_saved_log(store, plant, latest))
+            first = ai.call_args
+            store.set_auto_ai(plant, False)
+            self.assertTrue(analyze_saved_log(store, plant, latest, repeat=True))
+            second = ai.call_args
+            self.assertEqual(first.args[1], second.args[1])
+            self.assertEqual(first.args[2], second.args[2])
+            self.assertEqual(first.kwargs['previous_photos'], second.kwargs['previous_photos'])
+            self.assertEqual(len(store.list_logs(plant)), 3)
+            self.assertEqual([item['source_log_id'] for item in store.list_analyses(plant)],
+                             [latest, latest])
+            self.assertFalse(analyze_saved_log(store, plant, latest))
+            self.assertEqual(ai.call_count, 2)
+
+    def test_reanalysis_button_requires_consent_and_adds_result_without_new_log(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.dict(os.environ, {'PLANT_CARE_DATA_DIR': folder, 'STORAGE_BACKEND': 'local'}), \
+                patch('plant_care.ai_ui.api_key', return_value='test-key'), \
+                patch('plant_care.ai_ui.analyze', return_value=(RESULT, {})) as ai:
+            store = PlantStore(folder)
+            plant = store.add_plant('비교 화분')
+            store.set_auto_ai(plant, True)
+            store.add_log(plant, 'observation', '2026-11-01', photo=test_photo_bytes())
+            latest = store.add_log(plant, 'observation', '2026-11-20', photo=test_photo_bytes())
+            analyze_saved_log(store, plant, latest)
+            first_id = store.list_analyses(plant)[0]['id']
+            app = AppTest.from_file(str(APP_PATH)).run(timeout=15)
+            app.button(key=f'open_plant_{plant}').click().run()
+            app.button(key='detail_ai').click().run()
+            app.button(key=f'repeat_analysis_{first_id}').click().run()
+            self.assertEqual(ai.call_count, 1)
+            self.assertEqual(len(store.list_analyses(plant)), 1)
+            app.checkbox(key=f'repeat_consent_{first_id}').check().run()
+            app.button(key=f'repeat_analysis_{first_id}').click().run()
+            self.assertEqual(len(app.exception), 0)
+            self.assertEqual(ai.call_count, 2)
+            self.assertEqual(len(store.list_logs(plant)), 2)
+            self.assertEqual(len(store.list_analyses(plant)), 2)
+
     def test_new_photo_sends_three_prior_photos_in_date_order_without_other_plant(self):
         with tempfile.TemporaryDirectory() as folder, \
                 patch('plant_care.ai_ui.api_key', return_value='test-key'), \
