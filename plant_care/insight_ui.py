@@ -1,6 +1,7 @@
 """저장된 AI 답변을 안내·확인 카드·원문으로 나누어 표시한다."""
 from html import escape
 from base64 import b64encode
+import re
 
 import streamlit as st
 
@@ -49,6 +50,23 @@ def check_card(text, index):
             f'<div><h4>{escape(check_title(text, index))}</h4><p>{escape(text)}</p></div></div>')
 
 
+_PHOTO_STAGE = re.compile(r'^이전 기록\(([^)]+)\)\s*→\s*다음 기록\(([^)]+)\)\s*:\s*')
+
+
+def photo_change_card(text, index):
+    """사진 쌍의 핵심을 먼저 보여주고 원문은 펼쳐서 읽게 한다."""
+    match = _PHOTO_STAGE.match(text)
+    title = f'{match.group(1)} → {match.group(2)}' if match else f'사진 변화 {index}'
+    detail = text[match.end():] if match else text
+    preview = detail[:72].rstrip() + ('…' if len(detail) > 72 else '')
+    st.html('<details class="insight-change-card"><summary>'
+            f'<span class="insight-change-number">{index:02}</span>'
+            f'<span class="insight-change-heading"><strong>{escape(title)}</strong>'
+            f'<span>{escape(preview)}</span></span><span class="insight-change-open">자세히 보기</span>'
+            '</summary>'
+            f'<p>{escape(detail)}</p></details>')
+
+
 def original_result(result):
     for field, label in (("summary", "상태 요약"), ("identity", "식물 종류 추정"),
                          ("observations", "참고한 관찰"), ("checks", "먼저 확인할 것"),
@@ -68,10 +86,11 @@ def render_insight(result, context, prefix, *, store=None, suggestions=None):
         partner_note(result["summary"], context, result['checks'][0] if result['checks'] else None)
         if comparison := context.get('photo_comparison'):
             st.html('<div class="insight-section">이전 사진과 비교한 변화</div>')
-            st.write(result['summary'])
+            st.html('<div class="insight-change-overview"><span>한눈에 보는 변화</span>'
+                    f'<p>{escape(result["summary"])}</p></div>')
             st.caption(f"이전 사진 {len(comparison['previous_records'])}장과 이번 사진 1장을 함께 보냈어요. 기록 날짜는 실제 촬영일과 다를 수 있어요.")
-            for observation in result['observations']:
-                st.html(f'<div class="insight-original">{escape(observation)}</div>')
+            for index, observation in enumerate(result['observations'], 1):
+                photo_change_card(observation, index)
         if identity := result.get('identity'):
             st.html('<div class="insight-identity"><span>이 식물은 어떤 종류일까요?</span>'
                     f'<p>{escape(identity)}</p></div>')
