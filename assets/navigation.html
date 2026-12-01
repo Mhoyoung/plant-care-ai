@@ -21,6 +21,16 @@
   const button = header.querySelector('button');
   let expanded = false;
   let returnFocus = false;
+  const syncCloudAdmin = () => {
+    let hasManageButton = false;
+    try {
+      hasManageButton = window.parent !== window &&
+        !!window.parent.document.querySelector('[data-testid="manage-app-button"]');
+    } catch (_) {
+      // Embedded on a different origin: leave the ordinary mobile dock in place.
+    }
+    app.classList.toggle('garden-cloud-admin', hasManageButton);
+  };
   const updateTopButton = () => {
     topButton.hidden = expanded || scroller.scrollTop < Math.max(320, scroller.clientHeight * .6);
   };
@@ -31,6 +41,7 @@
     button.removeEventListener('click', openMenu);
     topButton.removeEventListener('click', returnToTop);
     app.classList.remove('garden-menu-ready');
+    app.classList.remove('garden-cloud-admin');
   };
   const sync = () => {
     if (!header.isConnected) { cleanup(); return; }
@@ -52,6 +63,7 @@
       returnFocus = false;
     }
     expanded = isExpanded;
+    syncCloudAdmin();
     updateTopButton();
   };
   const openMenu = () => {
