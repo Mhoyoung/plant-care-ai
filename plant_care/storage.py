@@ -110,7 +110,9 @@ class PlantStore:
             analysis_columns = {row['name'] for row in connection.execute('PRAGMA table_info(ai_analyses)')}
             if 'source_log_id' not in analysis_columns:
                 connection.execute('ALTER TABLE ai_analyses ADD COLUMN source_log_id INTEGER REFERENCES care_logs(id)')
-            connection.execute('CREATE UNIQUE INDEX IF NOT EXISTS ai_analysis_source_log_once '
+            # Explicit reanalysis keeps multiple results linked to the same source record.
+            connection.execute('DROP INDEX IF EXISTS ai_analysis_source_log_once')
+            connection.execute('CREATE INDEX IF NOT EXISTS ai_analysis_source_log '
                                'ON ai_analyses(source_log_id) WHERE source_log_id IS NOT NULL')
             schedule_columns = {row['name'] for row in connection.execute('PRAGMA table_info(care_schedules)')}
             if 'source_suggestion_id' not in schedule_columns:
