@@ -157,14 +157,17 @@ class GeminiTests(unittest.TestCase):
                     analyze("test-key", {})
 
     def test_http_errors_hide_response_and_do_not_retry(self):
-        for code in (400, 401, 403, 404, 429, 500):
+        for code in (400, 401, 402, 403, 404, 413, 429, 500, 502, 503, 504):
             error = HTTPError("https://example.invalid", code, "secret-error-detail", {}, None)
             with self.subTest(code=code), patch("plant_care.gemini.urlopen", side_effect=error) as http:
                 with self.assertRaises(AnalysisError) as raised:
                     analyze("test-key", {})
                 self.assertNotIn("secret-error-detail", str(raised.exception))
+                self.assertEqual(raised.exception.http_status, code)
                 if code == 429:
                     self.assertIn("한도", str(raised.exception))
+                if code in (500, 502, 503, 504):
+                    self.assertIn(f"HTTP {code}", str(raised.exception))
                 http.assert_called_once()
 
     def test_timeout_and_connection_failure_are_distinguished_without_retry_or_private_details(self):

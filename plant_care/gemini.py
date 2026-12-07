@@ -200,7 +200,8 @@ def analyze(api_key: str, context: dict, photo: bytes | None = None,
     payload = {"model": MODEL, "input": inputs, "system_instruction": SYSTEM, "store": False,
                "generation_config": {"max_output_tokens": 4096, "thinking_level": "minimal"},
                "response_format": {"type": "text", "mime_type": "application/json", "schema": SCHEMA}}
-    request = Request(ENDPOINT, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+    request_data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    request = Request(ENDPOINT, data=request_data,
                       headers={"Content-Type": "application/json", "x-goog-api-key": api_key.strip()}, method="POST")
     started = monotonic()
     try:
@@ -222,15 +223,25 @@ def analyze(api_key: str, context: dict, photo: bytes | None = None,
                  and type(value) is int and value >= 0}
         return result, usage
     except HTTPError as error:
+        LOGGER.warning("Gemini HTTP %d after %.1f seconds; request_bytes=%d; images=%d",
+                       error.code, monotonic() - started, len(request_data),
+                       sum(item['type'] == 'image' for item in inputs))
         if error.code == 429:
             raise rate_limit_error(error) from None
         messages = {
             400: "요청을 처리하지 못했어요. API 키와 모델 사용 가능 여부를 확인해 주세요.",
             401: "Gemini API 키 인증에 실패했어요. 로컬 설정을 확인해 주세요.",
+            402: "Gemini 프로젝트의 결제 또는 크레딧 상태를 확인해 주세요. 분석은 저장되지 않았어요.",
             403: "이 키로 Gemini를 사용할 권한이 없어요. AI Studio의 프로젝트 설정을 확인해 주세요.",
             404: "설정한 Gemini 모델을 사용할 수 없어요. 모델 제공 상태를 확인해 주세요.",
+            413: "Gemini가 전송 자료의 크기를 허용하지 않았어요. 사진 수나 크기를 줄여 다시 시도해 주세요. 분석은 저장되지 않았어요.",
+            500: "Gemini 서버에서 오류가 났어요 (HTTP 500). 분석은 저장되지 않았어요. 잠시 후 직접 다시 시도해 주세요.",
+            502: "Gemini 연결 중 서버 오류가 났어요 (HTTP 502). 분석은 저장되지 않았어요. 잠시 후 직접 다시 시도해 주세요.",
+            503: "Gemini 서버가 현재 요청을 처리하지 못해요 (HTTP 503). 분석은 저장되지 않았어요. 잠시 후 직접 다시 시도해 주세요.",
+            504: "Gemini 서버의 처리 시간이 초과됐어요 (HTTP 504). 분석은 저장되지 않았어요. 잠시 후 직접 다시 시도해 주세요.",
         }
-        raise AnalysisError(messages.get(error.code, "Gemini 연결에 실패했어요. 잠시 후 다시 시도해 주세요.")) from None
+        message = messages.get(error.code, f"Gemini가 HTTP {error.code} 오류를 반환했어요. 분석은 저장되지 않았어요. 잠시 후 다시 확인해 주세요.")
+        raise AnalysisError(message, http_status=error.code) from None
     except TimeoutError:
         LOGGER.warning("Gemini request timed out after %.1f seconds", monotonic() - started)
         raise AnalysisError("Gemini 응답을 기다리다 시간이 초과됐어요. 저장된 분석은 없어요. 잠시 후 직접 다시 시도해 주세요. 자동 재시도하지 않았어요.") from None
