@@ -1,5 +1,6 @@
 """AI 제안, 실제 실행, 이후 관찰을 연결하는 화면."""
 from datetime import date, datetime
+from hashlib import sha256
 from html import escape
 import sqlite3
 from zoneinfo import ZoneInfo
@@ -30,6 +31,71 @@ def change_care_mode(plant_id):
     st.session_state["care_notes"] = ""
     st.session_state.pop("care_date", None)
     st.session_state["care_outcome"] = "unrecorded"
+    _reset_photo_upload(plant_id)
+
+
+def _reset_photo_upload(plant_id):
+    generation_key = f"care_photo_generation_{plant_id}"
+    generation = st.session_state.get(generation_key, 0)
+    st.session_state[f"care_photo_cleanup_{plant_id}"] = f"care_photo_{plant_id}_{generation}"
+    st.session_state[generation_key] = generation + 1
+    st.session_state.pop(f"care_photo_note_{plant_id}", None)
+
+
+def _apply_photo_note(note):
+    st.session_state["care_notes"] = note
+
+
+def _care_photo_and_draft(plant, mode):
+    """Offer one AI draft for a selected photo before the save form is submitted."""
+    plant_id = plant["id"]
+    if cleanup := st.session_state.pop(f"care_photo_cleanup_{plant_id}", None):
+        st.session_state.pop(cleanup, None)
+    generation = st.session_state.get(f"care_photo_generation_{plant_id}", 0)
+    photo = st.file_uploader("오늘의 사진", type=PHOTO_UPLOAD_TYPES, max_upload_size=10,
+                             key=f"care_photo_{plant_id}_{generation}")
+    if photo is None or mode == MODES[1]:
+        return photo
+
+    st.caption("사진을 선택하면 AI가 보이는 상태만 짧게 제안해요. 문구를 확인한 뒤 메모에 적용할 수 있어요.")
+    consent = st.checkbox("사진을 Google Gemini로 보내 관찰 문구 제안받기",
+                          value=bool(plant["auto_ai_enabled"]), key=f"care_photo_note_consent_{plant_id}")
+    if not consent:
+        return photo
+    st.caption("사진 선택 시 Gemini 요청 1회가 발생해요. 자동 관찰이 켜져 있다면 기록 저장 때 분석 요청이 한 번 더 발생해요.")
+
+    digest = sha256(photo.getvalue()).hexdigest()
+    cache_key = f"care_photo_note_{plant_id}"
+    cached = st.session_state.get(cache_key)
+    if cached and cached["digest"] != digest and st.session_state.get("care_notes") == cached.get("note"):
+        st.session_state["care_notes"] = ""
+    if not cached or cached["digest"] != digest:
+        from .ai_ui import api_key
+        from .gemini import AnalysisError, suggest_photo_note
+        key = api_key()
+        if not key:
+            st.info("AI 문구 제안을 사용할 수 없어요. Gemini 연결 설정을 확인해 주세요. 사진과 기록은 직접 저장할 수 있어요.")
+            return photo
+        try:
+            with st.spinner("사진을 보고 관찰 문구를 제안하고 있어요…"):
+                note = suggest_photo_note(key, photo.getvalue())
+            cached = {"digest": digest, "note": note, "error": None}
+        except (AnalysisError, ValueError, OSError) as error:
+            cached = {"digest": digest, "note": None, "error": str(error)}
+        st.session_state[cache_key] = cached
+    if cached["error"]:
+        st.warning(cached["error"])
+        if st.button("AI 문구 다시 제안받기", key=f"care_photo_note_retry_{plant_id}"):
+            st.session_state.pop(cache_key, None)
+            st.rerun()
+    else:
+        with st.container(border=True):
+            st.write("**AI가 제안한 관찰 문구**")
+            st.write(cached["note"])
+            st.caption("사진만 보고 쓴 초안이에요. 실제로 한 관리와 다른 내용은 직접 고쳐 주세요.")
+            st.button("이 문구를 메모에 적용", key=f"care_photo_note_apply_{plant_id}",
+                      on_click=_apply_photo_note, args=(cached["note"],))
+    return photo
 
 
 def suggested_date(suggestion):
@@ -187,6 +253,7 @@ def auto_ai_setting(store, plant):
                 st.error('설정을 저장하지 못했어요. 저장소 상태를 확인해 주세요.')
             else:
                 st.session_state['_notice'] = '자동 AI 관찰을 껐어요.' if enabled else '이 식물의 자동 AI 관찰을 켰어요.'
+                st.session_state[f'care_photo_note_consent_{plant_id}'] = not enabled
                 st.rerun()
 
 
@@ -235,6 +302,7 @@ def care_form(store, plant_id):
     if suggestion:
         earliest = (date.fromisoformat(suggestion["execution"]["occurred_on"]) if mode == MODES[2] else
                     suggested_date(suggestion))
+    photo = _care_photo_and_draft(plant, mode)
     with st.form(f"care_log_{plant_id}", clear_on_submit=True):
         left, right = st.columns(2)
         with left:
@@ -254,7 +322,6 @@ def care_form(store, plant_id):
                                    help="경과를 아직 확인하지 않았다면 미확인으로 남겨 주세요.", key="care_outcome")
         notes = st.text_area("실제로 한 관리 *" if mode == MODES[1] else "상태와 메모", max_chars=3000,
                              placeholder="확인한 흙 상태, 실제로 한 관리나 이후 잎의 변화를 적어주세요.", key="care_notes")
-        photo = st.file_uploader("오늘의 사진", type=PHOTO_UPLOAD_TYPES, max_upload_size=10, key="care_photo")
         label = "기록 저장" if mode == MODES[0] else ("실행 기록 저장" if mode == MODES[1] else "경과 기록 저장")
         save = st.form_submit_button(label, type="primary", width="stretch")
     if save:
@@ -272,6 +339,7 @@ def care_form(store, plant_id):
             st.error("기록을 저장하지 못했어요. 저장 폴더와 디스크 공간을 확인해 주세요.")
         else:
             st.session_state["_notice"] = "관리 기록을 저장했어요." if not suggestion else "AI 제안과 연결해 기록을 저장했어요."
+            _reset_photo_upload(plant_id)
             st.session_state.pop(f'care_compose_{plant_id}', None)
             if mode == MODES[1]:
                 st.session_state[f"care_after_save_{plant_id}"] = (suggestion["id"], MODES[2])
