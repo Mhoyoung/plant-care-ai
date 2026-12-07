@@ -96,10 +96,43 @@ def render_analysis(store, plant, on_refresh=None):
             from .ui import open_tab
             st.button('관리 기록에서 자동 관찰 설정하기', key=f'ai_open_auto_{plant["id"]}',
                       on_click=open_tab, args=(plant['id'], '관리 기록'))
+        if automatic:
+            _retry_latest_unobserved_log(store, plant, analyses, on_refresh)
         with st.container(key="analysis_draft"), st.expander("추가로 AI에게 질문하기", expanded=False):
             st.caption('관리 기록과 별개로 지금 궁금한 점을 직접 물어볼 수 있어요.')
             _analysis_request(store, plant, on_refresh)
         _analysis_history(store, plant, on_refresh)
+
+
+def _retry_latest_unobserved_log(store, plant, analyses, on_refresh):
+    logs = store.list_logs(plant['id'])
+    if not logs or any(item['source_log_id'] == logs[0]['id'] for item in analyses):
+        return
+    latest = logs[0]
+    st.info(f"{latest['occurred_on']} 관리 기록에 연결된 AI 관찰이 아직 없어요.")
+    st.caption('이 기록의 사진과 이전 사진 최대 3장, 식물 기록을 Google Gemini로 보내 관찰을 다시 요청할 수 있어요. 요청은 한 번만 실행해요.')
+    consent = st.checkbox('저장된 사진과 식물 기록을 Google Gemini로 보내는 데 동의해요.',
+                          key=f"retry_log_consent_{latest['id']}")
+    if st.button('이 기록 AI 관찰 다시 시도', key=f"retry_log_analysis_{latest['id']}",
+                 disabled=not bool(api_key())):
+        if not consent:
+            st.error('사진과 기록 전송에 동의해 주세요.')
+            return
+        try:
+            with st.spinner('저장된 기록을 AI가 다시 살펴보고 있어요…'):
+                analyzed = analyze_saved_log(store, plant['id'], latest['id'])
+        except (AnalysisError, ValueError) as error:
+            st.error(str(error))
+        except (OSError, sqlite3.Error):
+            st.error('사진을 읽거나 AI 관찰을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.')
+        else:
+            if analyzed:
+                if on_refresh:
+                    on_refresh()
+                st.session_state['_notice'] = '이 관리 기록에 연결된 AI 관찰을 저장했어요.'
+                st.rerun()
+            else:
+                st.info('이 기록의 AI 관찰이 이미 저장됐어요. 목록을 새로고침해 확인해 주세요.')
 
 
 def _analysis_request(store, plant, on_refresh):

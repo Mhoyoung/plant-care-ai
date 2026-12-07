@@ -350,7 +350,7 @@ def care_form(store, plant_id):
                     with st.spinner('기록을 저장했어요. AI가 새 모습을 함께 살펴보고 있어요…'):
                         analyzed = analyze_saved_log(store, plant_id, log_id)
                 except (AnalysisError, ValueError, OSError, sqlite3.Error):
-                    st.session_state['_warning'] = '관리 기록은 저장됐어요. AI 관찰은 완료되지 않아 AI 분석 화면에서 다시 요청할 수 있어요.'
+                    st.session_state['_warning'] = '관리 기록은 저장됐어요. AI 관찰은 완료되지 않았어요. AI 분석 화면에서 이 기록의 관찰을 다시 시도할 수 있어요.'
                 else:
                     if analyzed:
                         st.session_state['_notice'] = '관리 기록과 AI 관찰을 저장했어요. AI가 살펴본 내용과 다음 할 일을 확인해 보세요.'

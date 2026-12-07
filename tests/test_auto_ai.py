@@ -214,6 +214,34 @@ class AutomaticObservationTests(unittest.TestCase):
                 restore_connection(connection, state)
             self.assertEqual(restored.get_plant(plant)['auto_ai_enabled'], 0)
 
+    def test_failed_automatic_observation_can_retry_the_saved_record_once(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.dict(os.environ, {'PLANT_CARE_DATA_DIR': folder, 'STORAGE_BACKEND': 'local'}), \
+                patch('plant_care.ai_ui.api_key', return_value='test-key'), \
+                patch('plant_care.ai_ui.analyze', side_effect=[AnalysisError('분석 연결 실패'),
+                                                                (RESULT, {})]) as ai:
+            store = PlantStore(folder)
+            plant = store.add_plant('재시도할 식물')
+            store.set_auto_ai(plant, True)
+            app = AppTest.from_file(str(APP_PATH)).run(timeout=15)
+            app.button(key=f'open_plant_{plant}').click().run()
+            app.text_area(key='care_notes').set_value('오늘 잎을 살펴봤어요')
+            next(button for button in app.button if button.label == '기록 저장').click().run()
+            log_id = store.list_logs(plant)[0]['id']
+            self.assertEqual(ai.call_count, 1)
+            self.assertEqual(store.list_analyses(plant), [])
+
+            app.button(key='detail_ai').click().run()
+            app.button(key=f'retry_log_analysis_{log_id}').click().run()
+            self.assertEqual(ai.call_count, 1)
+            app.checkbox(key=f'retry_log_consent_{log_id}').check().run()
+            app.button(key=f'retry_log_analysis_{log_id}').click().run()
+            self.assertEqual(len(app.exception), 0)
+            self.assertEqual(ai.call_count, 2)
+            self.assertEqual(len(store.list_logs(plant)), 1)
+            self.assertEqual([row['source_log_id'] for row in store.list_analyses(plant)], [log_id])
+            self.assertFalse(any(button.key == f'retry_log_analysis_{log_id}' for button in app.button))
+
     def test_snapshot_restores_analysis_link_to_its_observation(self):
         with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as target:
             store = PlantStore(folder)
