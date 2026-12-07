@@ -9,7 +9,7 @@ from urllib.error import HTTPError, URLError
 
 from PIL import Image
 
-from plant_care.gemini import AnalysisError, MODEL, SYSTEM, analyze, analysis_context
+from plant_care.gemini import AnalysisError, MODEL, SYSTEM, analyze, analysis_context, suggest_photo_note
 from plant_care.storage import PlantStore
 
 RESULT = {"summary": "기록을 참고한 제안", "identity": "사진만으로 종류를 확정할 수 없습니다.",
@@ -25,6 +25,37 @@ def response_bytes(result=RESULT, status="completed"):
 
 
 class GeminiTests(unittest.TestCase):
+    def test_photo_note_sends_one_clean_image_without_plant_history(self):
+        image = Image.new("RGB", (20, 20), "green")
+        buffer = BytesIO()
+        image.save(buffer, "PNG")
+        with patch("plant_care.gemini.urlopen") as http:
+            http.return_value.__enter__.return_value.read.return_value = response_bytes({"note": "녹색 잎이 보입니다."})
+            note = suggest_photo_note("local-test-key", buffer.getvalue())
+        self.assertEqual(note, "녹색 잎이 보입니다.")
+        http.assert_called_once()
+        request = http.call_args.args[0]
+        payload = json.loads(request.data)
+        self.assertEqual([item["type"] for item in payload["input"]], ["text", "image"])
+        self.assertEqual(payload["input"][1]["mime_type"], "image/jpeg")
+        self.assertFalse(payload["store"])
+        self.assertEqual(payload["response_format"]["schema"]["required"], ["note"])
+        self.assertIn("하루 동안의 광량", payload["system_instruction"])
+        self.assertNotIn("local-test-key", request.full_url)
+
+    def test_photo_note_failure_does_not_retry_or_accept_invalid_image(self):
+        with patch("plant_care.gemini.urlopen") as http, self.assertRaises(ValueError):
+            suggest_photo_note("test-key", b"not an image")
+        http.assert_not_called()
+        image = Image.new("RGB", (20, 20), "green")
+        buffer = BytesIO()
+        image.save(buffer, "PNG")
+        with patch("plant_care.gemini.urlopen", side_effect=TimeoutError("private details")) as http:
+            with self.assertRaises(AnalysisError) as raised:
+                suggest_photo_note("test-key", buffer.getvalue())
+        self.assertNotIn("private details", str(raised.exception))
+        http.assert_called_once()
+
     def test_completed_watering_is_distinct_from_next_action(self):
         with tempfile.TemporaryDirectory() as folder:
             store = PlantStore(folder)
